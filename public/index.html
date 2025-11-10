@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Fastify Video Browser</title>
+  <style>
+    body {
+      font-family: "Segoe UI", Roboto, Arial, sans-serif;
+      margin: 0;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      background: #f9f9fb;
+      color: #333;
+    }
+
+    /* Sidebar (20%) */
+    #sidebar {
+      width: 20%;
+      background: #fff;
+      border-right: 1px solid #ddd;
+      padding: 10px;
+      overflow-y: auto;
+      box-shadow: 2px 0 4px rgba(0, 0, 0, 0.05);
+      position: relative;
+    }
+
+    #sidebar h3 {
+      font-size: 1.1em;
+      color: #0078d7;
+      margin-top: 0;
+      text-align: center;
+    }
+
+    /* Loading Spinner */
+    #loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: calc(100% - 40px);
+      color: #0078d7;
+      font-size: 0.9em;
+      flex-direction: column;
+      transition: opacity 0.3s ease;
+    }
+
+    .spinner {
+      width: 26px;
+      height: 26px;
+      border: 3px solid #ddd;
+      border-top: 3px solid #0078d7;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin-bottom: 10px;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    /* Directory Tree */
+    ul {
+      list-style: none;
+      padding-left: 14px;
+      margin: 0;
+      transition: all 0.2s ease;
+    }
+
+    .folder-wrapper {
+      display: flex;
+      align-items: flex-start;
+      gap: 5px;
+      cursor: pointer;
+      padding: 3px 0;
+      font-size: 0.9em;
+      user-select: none;
+      transition: color 0.2s;
+    }
+
+    .folder-wrapper:hover {
+      color: #0078d7;
+    }
+
+    .folder-icon {
+      width: 14px;
+      color: #666;
+      margin-top: 2px;
+      font-size: 0.8em;
+      flex-shrink: 0;
+      text-align: center;
+    }
+
+    .file {
+      margin-left: 20px;
+      cursor: pointer;
+      font-size: 0.85em;
+      padding: 2px 0;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      transition: color 0.2s;
+    }
+
+    .file:hover {
+      color: #0078d7;
+    }
+
+    .collapsed > ul {
+      display: none;
+    }
+
+    /* Content area */
+    #content {
+      width: 80%;
+      display: flex;
+      flex-direction: column;
+      background: #fafafa;
+      padding: 10px 15px;
+    }
+
+    #video-path {
+      background: #e9ecef;
+      padding: 8px 12px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      font-size: 0.9em;
+      color: #555;
+      word-break: break-all;
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+    }
+
+    video {
+      width: 100%;
+      height: calc(100vh - 70px);
+      background: #000;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.15);
+    }
+
+    #sidebar::-webkit-scrollbar {
+      width: 8px;
+    }
+    #sidebar::-webkit-scrollbar-thumb {
+      background-color: #ccc;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="sidebar">
+    <h3>📁 Video Explorer</h3>
+    <div id="loading">
+      <div class="spinner"></div>
+      Loading folders...
+    </div>
+    <div id="file-list" style="display:none;"></div>
+  </div>
+
+  <div id="content">
+    <div id="video-path">Select a video to play...</div>
+    <video id="player" controls></video>
+  </div>
+
+  <script>
+    async function fetchFiles() {
+      const loading = document.getElementById("loading");
+      const fileList = document.getElementById("file-list");
+
+      try {
+        const res = await fetch("/api/list");
+        const data = await res.json();
+
+        // Simulate smoother load
+        setTimeout(() => {
+          renderTree(data, fileList);
+          loading.style.display = "none";
+          fileList.style.display = "block";
+        }, 400);
+      } catch (err) {
+        loading.innerHTML = "<span style='color:red;'>❌ Failed to load directory</span>";
+      }
+    }
+
+    function renderTree(files, container) {
+      const ul = document.createElement("ul");
+
+      files.forEach(f => {
+        const li = document.createElement("li");
+
+        if (f.type === "directory") {
+          li.classList.add("collapsed");
+
+          const wrapper = document.createElement("div");
+          wrapper.classList.add("folder-wrapper");
+
+          const icon = document.createElement("span");
+          icon.classList.add("folder-icon");
+          icon.textContent = "▶";
+
+          const label = document.createElement("span");
+          label.textContent = f.name;
+
+          wrapper.appendChild(icon);
+          wrapper.appendChild(label);
+
+          li.appendChild(wrapper);
+
+          const childrenContainer = document.createElement("ul");
+          renderTree(f.children, childrenContainer);
+          li.appendChild(childrenContainer);
+
+          wrapper.addEventListener("click", (e) => {
+            e.stopPropagation();
+            li.classList.toggle("collapsed");
+            icon.textContent = li.classList.contains("collapsed") ? "▶" : "▼";
+          });
+
+        } else {
+          const file = document.createElement("div");
+          file.classList.add("file");
+          file.innerHTML = "🎬 <span>" + f.name + "</span>";
+          file.addEventListener("click", (e) => {
+            e.stopPropagation();
+            playVideo(f.path);
+          });
+          li.appendChild(file);
+        }
+
+        ul.appendChild(li);
+      });
+
+      container.appendChild(ul);
+    }
+
+    function playVideo(path) {
+      const player = document.getElementById("player");
+      const pathLabel = document.getElementById("video-path");
+      player.src = `/api/video/${encodeURIComponent(path)}`;
+      pathLabel.textContent = "▶️ " + path;
+      player.play();
+    }
+
+    fetchFiles();
+  </script>
+
+</body>
+</html>
