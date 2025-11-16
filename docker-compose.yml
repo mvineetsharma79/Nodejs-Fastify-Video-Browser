@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  video-browser:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: video-player-using-nodejs-and-fastify
+    container_name: nodejs-fastify-video-browser
+    ports:
+      - "4000:4000"
+    volumes:
+      # Mount your video directory to /videos in the container
+      # 
+      # TROUBLESHOOTING: If you get "path is not shared" error:
+      # 1. For Docker Desktop: Go to Settings > Resources > File Sharing and add this path
+      # 2. For native Linux Docker: 
+      #    - Ensure the path exists: ls -la "/media/vineet/Cloud/Storage/Tech Assets"
+      #    - Check permissions: Docker needs read access to the directory
+      #    - Try using a path in /home instead (e.g., ~/Videos)
+      # 
+      # To use a different path, either:
+      # - Set VIDEO_PATH environment variable: export VIDEO_PATH="/your/path" && docker-compose up
+      # - Or replace the path below directly (use quotes for paths with spaces)
+      - "${VIDEO_PATH:-/media/vineet/Cloud/Storage/Tech Assets}:/videos:ro"
+    environment:
+      - PORT=4000
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:4000/api/list"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
